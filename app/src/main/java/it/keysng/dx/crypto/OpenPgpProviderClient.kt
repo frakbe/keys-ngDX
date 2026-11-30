@@ -62,6 +62,7 @@ class OpenPgpProviderClient(
         },
     )
 
+    /** Binding asks Android to start the provider service on demand; its UI need not be open. */
     fun bind() = connection.bindToService()
 
     fun unbind() {

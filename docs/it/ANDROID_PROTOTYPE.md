@@ -4,7 +4,8 @@ Prima build funzionale del lettore Android nativo in Kotlin. L'app apre una dire
 
 ## Funzioni incluse
 
-- Accesso in sola lettura alla directory del vault tramite Storage Access Framework; la selezione viene ricordata sul dispositivo.
+- Accesso in sola lettura alla directory del vault tramite Storage Access Framework; all'avvio viene mostrata una lista degli ultimi tre vault aperti. La scelta viene ricordata sul dispositivo e non apre automaticamente l'ultimo vault.
+- Nome del vault selezionato visibile sia nell'alberatura sia nella schermata dei dettagli della voce.
 - Caricamento di `catalog.gpg`, `folders.gpg` (se presente) e dei file `records/<uuid>.gpg`.
 - Alberatura di cartelle annidate, voci senza cartella e ordinamento alfabetico.
 - Decifratura OpenPGP delegata a PGPony. Keys NG DX non importa né conserva chiavi private o passphrase.
@@ -32,12 +33,12 @@ Il JSON decifrato non viene scritto su disco e i segreti non vengono scritti nei
 - Una chiave già disponibile in PGPony, autorizzata a decifrare catalogo, cartelle e record.
 - Un vault Keys NG di prova accessibile dal selettore Android.
 
-Alla prima richiesta PGPony mostra una schermata di consenso per collegare Keys NG DX. Conferma con **Allow**; dopo l'approvazione l'app compare in **Settings → Keys & Servers → Connected apps**. L'elenco mostra solo le app autorizzate. PGPony può inoltre richiedere lo sblocco della chiave.
+Keys NG DX prova a collegarsi al servizio OpenPGP di PGPony all'avvio; Android può avviare il servizio in background quando l'app vi si collega. Se la connessione fallisce, usa **Riprova connessione a PGPony** oppure **Apri PGPony** e riprova. Alla prima richiesta PGPony mostra una schermata di consenso per collegare Keys NG DX. Conferma con **Allow**; dopo l'approvazione l'app compare in **Settings → Keys & Servers → Connected apps**. L'elenco mostra solo le app autorizzate. PGPony può inoltre richiedere lo sblocco della chiave.
 
 ## Uso
 
 1. Installa la build APK.
-2. Avvia Keys NG DX e tocca **Apri vault**.
+2. Avvia Keys NG DX e scegli uno degli ultimi tre vault mostrati oppure tocca **Apri vault** per selezionarne uno nuovo.
 3. Nel selettore Android scegli la directory principale del vault (quella che contiene `catalog.gpg` e `records/`).
 4. Completa in PGPony il consenso iniziale e gli eventuali passaggi di sblocco per decifrare catalogo e cartelle.
 5. Espandi le cartelle e seleziona una voce. PGPony può richiedere di nuovo lo sblocco per il record.
