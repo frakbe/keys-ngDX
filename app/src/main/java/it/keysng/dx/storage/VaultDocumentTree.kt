@@ -17,6 +17,18 @@ class VaultDocumentTree(
 ) {
     val rootDocumentId: String = DocumentsContract.getTreeDocumentId(treeUri)
 
+    fun rootDisplayName(): String? {
+        val documentUri = DocumentsContract.buildDocumentUriUsingTree(treeUri, rootDocumentId)
+        val projection = arrayOf(DocumentsContract.Document.COLUMN_DISPLAY_NAME)
+        contentResolver.query(documentUri, projection, null, null, null)?.use { cursor ->
+            if (cursor.moveToFirst()) {
+                val column = cursor.getColumnIndexOrThrow(DocumentsContract.Document.COLUMN_DISPLAY_NAME)
+                return cursor.getString(column)?.takeIf(String::isNotBlank)
+            }
+        }
+        return null
+    }
+
     fun listChildren(parentDocumentId: String): List<VaultDocument> {
         val childrenUri = DocumentsContract.buildChildDocumentsUriUsingTree(treeUri, parentDocumentId)
         val projection = arrayOf(

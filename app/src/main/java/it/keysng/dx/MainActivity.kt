@@ -42,6 +42,8 @@ import it.keysng.dx.model.TotpField
 import it.keysng.dx.model.VaultPreferences
 import it.keysng.dx.storage.VaultDocument
 import it.keysng.dx.storage.VaultDocumentTree
+import org.json.JSONArray
+import org.json.JSONObject
 import java.nio.ByteBuffer
 import java.nio.charset.CodingErrorAction
 import java.security.MessageDigest
@@ -52,6 +54,7 @@ class MainActivity : ComponentActivity() {
     private lateinit var statusView: TextView
     private lateinit var chooseVaultButton: Button
     private lateinit var refreshButton: Button
+    private lateinit var retryProviderButton: Button
     private lateinit var searchField: EditText
     private lateinit var providerClient: OpenPgpProviderClient
     private lateinit var entryBackCallback: OnBackPressedCallback
@@ -59,6 +62,8 @@ class MainActivity : ComponentActivity() {
     private var providerReady = false
     private var busy = false
     private var selectedVaultUri: Uri? = null
+    private var selectedVaultName: String? = null
+    private var selectedVaultHasPersistablePermission = false
     private var documentTree: VaultDocumentTree? = null
     private var foldersDocument: VaultDocument? = null
     private var catalog: VaultCatalog? = null
@@ -94,6 +99,8 @@ class MainActivity : ComponentActivity() {
         val onSuccess: (ByteArray, String) -> Unit,
     )
 
+    private data class RecentVault(val uri: String, val name: String)
+
     private val openVaultTree = registerForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
         if (uri != null) selectVault(uri)
     }
@@ -122,19 +129,15 @@ class MainActivity : ComponentActivity() {
                 override fun onProviderReady() {
                     providerReady = true
                     setBusy(false)
-                    val saved = getPreferences(Context.MODE_PRIVATE).getString(PREF_VAULT_URI, null)
-                    if (saved != null && selectedVaultUri == null) {
-                        loadVault(Uri.parse(saved))
-                    } else {
-                        setStatus("PGPony connesso. Seleziona la cartella di un vault Keys NG.")
-                        renderBrowser()
-                    }
+                    setStatus("PGPony connesso. Scegli un vault recente o aprine uno.")
+                    renderWelcome()
                 }
 
                 override fun onProviderError(message: String) {
                     providerReady = false
                     setBusy(false)
-                    setStatus(message)
+                    setStatus("$message Tocca Riprova o apri PGPony, poi riprova.")
+                    renderWelcome()
                 }
             },
         )
@@ -218,6 +221,13 @@ class MainActivity : ComponentActivity() {
         toolbar.addView(refreshButton)
         root.addView(toolbar)
 
+        retryProviderButton = Button(this).apply {
+            text = "Riprova connessione a PGPony"
+            isAllCaps = false
+            visibility = android.view.View.GONE
+            setOnClickListener { retryProviderConnection() }
+        }
+
         searchField = EditText(this).apply {
             hint = "Cerca voci"
             inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
@@ -267,21 +277,131 @@ class MainActivity : ComponentActivity() {
         if (::searchField.isInitialized) searchField.visibility = android.view.View.GONE
         content.removeAllViews()
         content.addView(TextView(this).apply {
-            text = "Scegli la cartella principale del vault. Keys NG DX leggerà catalogo, cartelle e record senza modificare i file."
+            text = "Keys NG DX legge catalogo, cartelle e record senza modificare il vault. Scegli uno degli ultimi vault aperti oppure aprine uno."
             textSize = 16f
             setPadding(0, dp(10), 0, dp(16))
         })
+
+        val recentVaults = loadRecentVaults()
+        content.addView(TextView(this).apply {
+            text = "Vault aperti di recente"
+            textSize = 18f
+            setTypeface(typeface, android.graphics.Typeface.BOLD)
+            setPadding(0, dp(4), 0, dp(8))
+        })
+        if (recentVaults.isEmpty()) {
+            content.addView(TextView(this).apply {
+                text = "Nessun vault recente. Usa «Apri vault» per selezionarne uno."
+                textSize = 15f
+                setPadding(0, 0, 0, dp(8))
+            })
+        } else {
+            recentVaults.forEach { recent ->
+                content.addView(Button(this).apply {
+                    text = recent.name
+                    isAllCaps = false
+                    gravity = Gravity.START or Gravity.CENTER_VERTICAL
+                    setOnClickListener { openRecentVault(recent) }
+                })
+            }
+        }
+
+        if (::retryProviderButton.isInitialized) {
+            retryProviderButton.visibility = if (providerReady) android.view.View.GONE else android.view.View.VISIBLE
+            content.addView(retryProviderButton)
+            if (!providerReady) {
+                content.addView(Button(this).apply {
+                    text = "Apri PGPony"
+                    isAllCaps = false
+                    setOnClickListener { openPgpOnboarding() }
+                })
+            }
+        }
     }
 
     private fun selectVault(uri: Uri) {
+        selectedVaultHasPersistablePermission = false
         try {
             contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            selectedVaultHasPersistablePermission = true
         } catch (_: SecurityException) {
             setStatus("Accesso temporaneo alla cartella; selezionala di nuovo se Android revoca il permesso.")
         }
         selectedVaultUri = uri
-        getPreferences(Context.MODE_PRIVATE).edit().putString(PREF_VAULT_URI, uri.toString()).apply()
+        selectedVaultName = recentVaultName(uri) ?: runCatching {
+            VaultDocumentTree(contentResolver, uri).rootDisplayName()
+        }.getOrNull() ?: "Vault"
         loadVault(uri)
+    }
+
+    private fun openRecentVault(recent: RecentVault) {
+        val uri = Uri.parse(recent.uri)
+        selectedVaultUri = uri
+        selectedVaultName = recent.name
+        selectedVaultHasPersistablePermission = hasPersistedReadPermission(uri)
+        loadVault(uri)
+    }
+
+    private fun retryProviderConnection() {
+        if (!::providerClient.isInitialized || busy) return
+        providerClient.unbind()
+        providerReady = false
+        setBusy(true)
+        setStatus("Nuovo tentativo di connessione a PGPony…")
+        providerClient.bind()
+    }
+
+    private fun openPgpOnboarding() {
+        val launchIntent = packageManager.getLaunchIntentForPackage(OpenPgpProviderClient.PGPONY_PACKAGE)
+        if (launchIntent == null) {
+            setStatus("PGPony non risulta installato. Installalo e poi tocca Riprova connessione a PGPony.")
+            return
+        }
+        startActivity(launchIntent)
+    }
+
+    private fun hasPersistedReadPermission(uri: Uri): Boolean =
+        contentResolver.persistedUriPermissions.any { it.uri == uri && it.isReadPermission }
+
+    private fun recentVaultName(uri: Uri): String? =
+        loadRecentVaults().firstOrNull { it.uri == uri.toString() }?.name
+
+    private fun loadRecentVaults(): List<RecentVault> {
+        val preferences = getPreferences(Context.MODE_PRIVATE)
+        val stored = preferences.getString(PREF_RECENT_VAULTS, null)
+        val parsed = if (stored != null) {
+            runCatching {
+                val array = JSONArray(stored)
+                List(array.length()) { index ->
+                    val item = array.getJSONObject(index)
+                    RecentVault(item.getString("uri"), item.optString("name").ifBlank { "Vault" })
+                }
+            }.getOrDefault(emptyList())
+        } else {
+            preferences.getString(PREF_VAULT_URI, null)?.let { legacyUri ->
+                val uri = Uri.parse(legacyUri)
+                val name = runCatching { VaultDocumentTree(contentResolver, uri).rootDisplayName() }
+                    .getOrNull() ?: "Vault"
+                listOf(RecentVault(legacyUri, name))
+            }.orEmpty()
+        }
+        return parsed.distinctBy(RecentVault::uri)
+            .filter { hasPersistedReadPermission(Uri.parse(it.uri)) }
+            .take(MAX_RECENT_VAULTS)
+    }
+
+    private fun rememberVault(uri: Uri, name: String) {
+        val updated = listOf(RecentVault(uri.toString(), name)) +
+            loadRecentVaults().filterNot { it.uri == uri.toString() }
+        val encoded = JSONArray().apply {
+            updated.take(MAX_RECENT_VAULTS).forEach { recent ->
+                put(JSONObject().put("uri", recent.uri).put("name", recent.name))
+            }
+        }
+        getPreferences(Context.MODE_PRIVATE).edit()
+            .putString(PREF_RECENT_VAULTS, encoded.toString())
+            .remove(PREF_VAULT_URI)
+            .apply()
     }
 
     private fun loadVault(uri: Uri) {
@@ -290,6 +410,14 @@ class MainActivity : ComponentActivity() {
             return
         }
         selectedVaultUri = uri
+        if (selectedVaultName == null) {
+            selectedVaultName = recentVaultName(uri) ?: runCatching {
+                VaultDocumentTree(contentResolver, uri).rootDisplayName()
+            }.getOrNull() ?: "Vault"
+        }
+        if (!selectedVaultHasPersistablePermission) {
+            selectedVaultHasPersistablePermission = hasPersistedReadPermission(uri)
+        }
         currentEntry = null
         catalog = null
         folders = null
@@ -371,6 +499,9 @@ class MainActivity : ComponentActivity() {
                 collapsedFolders.addAll(loadedFolders.map(VaultFolder::id))
             }
             searchField.visibility = android.view.View.VISIBLE
+            selectedVaultName?.let { name ->
+                if (selectedVaultHasPersistablePermission) rememberVault(selectedVaultUri!!, name)
+            }
             setBusy(false)
             setStatus(
                 "Vault caricato · ${loadedCatalog.items.size} voci · catalogo: $catalogSignature · cartelle: $foldersSignature"
@@ -510,6 +641,12 @@ class MainActivity : ComponentActivity() {
         }
 
         content.addView(TextView(this).apply {
+            text = "Vault: ${selectedVaultName ?: "Vault"}"
+            textSize = 15f
+            setTypeface(typeface, android.graphics.Typeface.BOLD)
+            setPadding(0, dp(2), 0, dp(6))
+        })
+        content.addView(TextView(this).apply {
             text = "${currentCatalog.items.size} voci"
             textSize = 18f
             setTypeface(typeface, android.graphics.Typeface.BOLD)
@@ -634,6 +771,12 @@ class MainActivity : ComponentActivity() {
                 renderBrowser()
                 setStatus("Elenco del vault")
             }
+        })
+        content.addView(TextView(this).apply {
+            text = "Vault: ${selectedVaultName ?: "Vault"}"
+            textSize = 15f
+            setTypeface(typeface, android.graphics.Typeface.BOLD)
+            setPadding(0, dp(4), 0, dp(8))
         })
         addSection("Titolo", entry.title)
         entry.usernames.forEachIndexed { index, value ->
@@ -871,6 +1014,8 @@ class MainActivity : ComponentActivity() {
 
     companion object {
         private const val PREF_VAULT_URI = "selected_vault_tree_uri"
+        private const val PREF_RECENT_VAULTS = "recent_vaults"
+        private const val MAX_RECENT_VAULTS = 3
         private const val PROVIDER_INTERACTION_REQUEST = 8401
         private const val CLIPBOARD_CLEAR_DELAY_MS = 30_000L
         private const val PASSWORD_MASK = "••••••••"
