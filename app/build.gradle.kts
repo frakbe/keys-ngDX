@@ -98,6 +98,9 @@ dependencies {
     implementation("com.github.open-keychain.open-keychain:openpgp-api:v5.7.1")
     // Used only to parse public keys returned by the provider (fingerprints and key IDs).
     implementation("org.bouncycastle:bcpg-jdk18on:1.80")
+    // bcpg needs bcutil at runtime (e.g. PGPUtil -> CryptlibObjectIdentifiers) but does not pull it in.
+    implementation("org.bouncycastle:bcutil-jdk18on:1.80")
+    implementation("org.bouncycastle:bcprov-jdk18on:1.80")
 
     testImplementation("junit:junit:4.13.2")
     // Real org.json implementation for JVM unit tests (android.jar only has stubs).
