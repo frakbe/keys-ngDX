@@ -6,19 +6,21 @@ import java.util.UUID
 
 /** Reads the schema-1 JSON payload emitted by Keys NG for one encrypted record. */
 object EntryJsonParser {
-    fun parse(json: String): CredentialEntry {
+    fun parse(json: String): CredentialEntry = parsingSafely("Voce") { parseUnsafe(json) }
+
+    private fun parseUnsafe(json: String): CredentialEntry {
         val root = JSONObject(json)
         val schema = root.optInt("schema", -1)
-        require(schema == 1) { "Schema voce non supportato: $schema" }
+        formatCheck(schema == 1) { "Schema voce non supportato" }
 
         val id = root.getString("id")
         UUID.fromString(id)
 
         val title = root.getString("title").trim()
-        require(title.isNotEmpty()) { "Il titolo della voce è vuoto" }
+        formatCheck(title.isNotEmpty()) { "Il titolo della voce è vuoto" }
 
         val revision = root.getInt("revision")
-        require(revision > 0) { "Revisione della voce non valida" }
+        formatCheck(revision > 0) { "Revisione della voce non valida" }
 
         val customFields = linkedMapOf<String, String>()
         val customObject = root.optJSONObject("custom_fields") ?: JSONObject()
@@ -26,8 +28,8 @@ object EntryJsonParser {
         while (customKeys.hasNext()) {
             val key = customKeys.next()
             val value = customObject.opt(key)
-            require(value is String) { "Il campo personalizzato '$key' non è una stringa" }
-            customFields[key] = value
+            formatCheck(value is String) { "Un campo personalizzato non è una stringa" }
+            customFields[key] = value as String
         }
 
         return CredentialEntry(

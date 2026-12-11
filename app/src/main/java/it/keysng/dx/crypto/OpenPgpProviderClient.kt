@@ -1,19 +1,55 @@
 package it.keysng.dx.crypto
 
+import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
-import android.net.Uri
-import android.os.Parcelable
 import android.os.Build
-import android.app.PendingIntent
+import android.os.Parcelable
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.withContext
 import org.openintents.openpgp.IOpenPgpService2
+import org.openintents.openpgp.OpenPgpDecryptionResult
 import org.openintents.openpgp.OpenPgpError
 import org.openintents.openpgp.OpenPgpSignatureResult
 import org.openintents.openpgp.util.OpenPgpApi
 import org.openintents.openpgp.util.OpenPgpServiceConnection
+import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
+import java.io.InputStream
+import kotlin.coroutines.resume
 
-private class WipingByteArrayOutputStream : ByteArrayOutputStream() {
+enum class SignatureStatus {
+    NONE,
+    VALID_CONFIRMED,
+    VALID_UNCONFIRMED,
+    KEY_MISSING,
+    INVALID,
+    KEY_REVOKED,
+    KEY_EXPIRED,
+    INSECURE,
+    NOT_INTENDED_RECIPIENT,
+    UNKNOWN,
+}
+
+data class SignatureInfo(val status: SignatureStatus, val keyId: Long?)
+
+/** Plaintext returned by the provider. Call [wipe] once it has been parsed. */
+class DecryptedMessage(
+    val plaintext: ByteArray,
+    val encrypted: Boolean,
+    val signature: SignatureInfo,
+) {
+    fun wipe() = plaintext.fill(0)
+}
+
+sealed interface ProviderResponse<out T> {
+    data class Success<T>(val value: T) : ProviderResponse<T>
+    data class InteractionRequired(val pendingIntent: PendingIntent) : ProviderResponse<Nothing>
+    data class Failure(val providerMessage: String?) : ProviderResponse<Nothing>
+}
+
+private class WipingByteArrayOutputStream(initialSize: Int) : ByteArrayOutputStream(initialSize) {
     fun wipe() {
         buf.fill(0)
         reset()
@@ -21,130 +57,144 @@ private class WipingByteArrayOutputStream : ByteArrayOutputStream() {
 }
 
 /**
- * Small Android boundary around a separate OpenPGP provider (PGPony by default).
- * No key material or passphrase is read or stored by this app.
+ * Boundary around a separate OpenPGP provider (PGPony by default), using the
+ * OpenKeychain-compatible API. No key material or passphrase is handled here.
+ *
+ * Calls are synchronous binder calls executed on [Dispatchers.IO]; user
+ * interaction (consent, unlock) is returned to the caller as a PendingIntent.
  */
 class OpenPgpProviderClient(
     context: Context,
-    private val providerPackage: String = PGPONY_PACKAGE,
-    private val listener: Listener,
+    val providerPackage: String = PGPONY_PACKAGE,
 ) {
-    interface Listener {
-        fun onProviderReady()
-        fun onProviderError(message: String)
-    }
+    private val appContext = context.applicationContext
 
-    sealed interface Outcome {
-        data class Success(val plaintext: ByteArray, val signatureStatus: String) : Outcome
-        data class InteractionRequired(
-            val pendingIntent: PendingIntent,
-            val requestData: Intent,
-        ) : Outcome
-        data class Failure(val message: String) : Outcome
-    }
-
-    private val applicationContext = context.applicationContext
+    @Volatile
     private var service: IOpenPgpService2? = null
-    private val connection = OpenPgpServiceConnection(
-        applicationContext,
-        providerPackage,
-        object : OpenPgpServiceConnection.OnBound {
-            override fun onBound(boundService: IOpenPgpService2) {
-                service = boundService
-                listener.onProviderReady()
-            }
+    private var connection: OpenPgpServiceConnection? = null
 
-            override fun onError(error: Exception) {
-                listener.onProviderError(
-                    "Provider OpenPGP non disponibile. Verifica che PGPony sia installato e abilitato."
-                )
-            }
-        },
-    )
+    val isConnected: Boolean get() = service != null
 
-    /** Binding asks Android to start the provider service on demand; its UI need not be open. */
-    fun bind() = connection.bindToService()
+    /** Binds to the provider service; Android starts it on demand. Returns false on failure. */
+    suspend fun connect(): Boolean {
+        disconnect()
+        return suspendCancellableCoroutine { continuation ->
+            val newConnection = OpenPgpServiceConnection(
+                appContext,
+                providerPackage,
+                object : OpenPgpServiceConnection.OnBound {
+                    override fun onBound(boundService: IOpenPgpService2) {
+                        service = boundService
+                        if (continuation.isActive) continuation.resume(true)
+                    }
 
-    fun unbind() {
+                    override fun onError(error: Exception) {
+                        service = null
+                        if (continuation.isActive) continuation.resume(false)
+                    }
+                },
+            )
+            connection = newConnection
+            newConnection.bindToService()
+        }
+    }
+
+    fun disconnect() {
         try {
-            connection.unbindFromService()
+            connection?.unbindFromService()
         } catch (_: IllegalArgumentException) {
             // A failed bind has no active service connection to unbind.
         }
+        connection = null
         service = null
     }
 
-    fun decrypt(
-        source: Uri,
-        requestData: Intent = Intent(),
-        callback: (Outcome) -> Unit,
-    ) {
-        val boundService = service
-        if (boundService == null) {
-            callback(Outcome.Failure("Provider OpenPGP non ancora connesso"))
-            return
-        }
-
-        val input = try {
-            applicationContext.contentResolver.openInputStream(source)
-        } catch (error: Exception) {
-            null
-        }
-        if (input == null) {
-            callback(Outcome.Failure("Impossibile leggere il file selezionato"))
-            return
-        }
-
-        requestData.action = OpenPgpApi.ACTION_DECRYPT_VERIFY
-        val output = WipingByteArrayOutputStream()
-        val api = OpenPgpApi(applicationContext, boundService)
-        api.executeApiAsync(requestData, input, output) { result ->
+    /**
+     * Decrypts and/or verifies [input]. The caller decides whether an
+     * unencrypted (signed-only) message is acceptable via [DecryptedMessage.encrypted].
+     */
+    suspend fun decryptVerify(input: ByteArray, requestData: Intent): ProviderResponse<DecryptedMessage> =
+        withContext(Dispatchers.IO) {
+            val boundService = service ?: return@withContext ProviderResponse.Failure(null)
+            requestData.action = OpenPgpApi.ACTION_DECRYPT_VERIFY
+            val output = WipingByteArrayOutputStream(maxOf(4_096, input.size * 2))
+            val result = try {
+                OpenPgpApi(appContext, boundService).executeApi(requestData, ByteArrayInputStream(input), output)
+            } catch (_: Exception) {
+                output.wipe()
+                return@withContext ProviderResponse.Failure(null)
+            }
             when (result.getIntExtra(OpenPgpApi.RESULT_CODE, OpenPgpApi.RESULT_CODE_ERROR)) {
-                OpenPgpApi.RESULT_CODE_SUCCESS -> {
+                OpenPgpApi.RESULT_CODE_SUCCESS -> try {
+                    val decryption = result.parcelable<OpenPgpDecryptionResult>(OpenPgpApi.RESULT_DECRYPTION)
                     val signature = result.parcelable<OpenPgpSignatureResult>(OpenPgpApi.RESULT_SIGNATURE)
-                    try {
-                        callback(
-                            Outcome.Success(
-                                plaintext = output.toByteArray(),
-                                signatureStatus = signature?.let(::describeSignature) ?: "Stato firma non disponibile",
-                            ),
-                        )
-                    } finally {
-                        output.wipe()
-                    }
+                    ProviderResponse.Success(
+                        DecryptedMessage(
+                            plaintext = output.toByteArray(),
+                            encrypted = decryption?.result == OpenPgpDecryptionResult.RESULT_ENCRYPTED,
+                            signature = signature.toInfo(),
+                        ),
+                    )
+                } finally {
+                    output.wipe()
                 }
 
                 OpenPgpApi.RESULT_CODE_USER_INTERACTION_REQUIRED -> {
                     output.wipe()
-                    val pendingIntent = result.parcelable<PendingIntent>(OpenPgpApi.RESULT_INTENT)
-                    if (pendingIntent == null) {
-                        callback(Outcome.Failure("Il provider ha richiesto un'interazione ma non ha fornito la schermata"))
-                    } else {
-                        callback(Outcome.InteractionRequired(pendingIntent, requestData))
-                    }
+                    result.interactionOrFailure()
                 }
 
                 else -> {
                     output.wipe()
-                    val error = result.parcelable<OpenPgpError>(OpenPgpApi.RESULT_ERROR)
-                    // Provider messages may include sensitive context. Do not log them.
-                    callback(Outcome.Failure(error?.message ?: "Decifratura non riuscita"))
+                    // Provider messages are shown but never logged.
+                    ProviderResponse.Failure(result.parcelable<OpenPgpError>(OpenPgpApi.RESULT_ERROR)?.message)
                 }
             }
         }
+
+    /**
+     * Returns the public key ring (binary or armored) that contains [keyId], or
+     * null if the provider does not have it. Interaction is never started for
+     * this call: a missing key must not open a key-server search unasked.
+     */
+    suspend fun getPublicKey(keyId: Long): ByteArray? = withContext(Dispatchers.IO) {
+        val boundService = service ?: return@withContext null
+        val request = Intent(OpenPgpApi.ACTION_GET_KEY)
+            .putExtra(OpenPgpApi.EXTRA_KEY_ID, keyId)
+            .putExtra(OpenPgpApi.EXTRA_REQUEST_ASCII_ARMOR, true)
+        val output = ByteArrayOutputStream()
+        val result = try {
+            OpenPgpApi(appContext, boundService).executeApi(request, null as InputStream?, output)
+        } catch (_: Exception) {
+            return@withContext null
+        }
+        if (result.getIntExtra(OpenPgpApi.RESULT_CODE, OpenPgpApi.RESULT_CODE_ERROR) != OpenPgpApi.RESULT_CODE_SUCCESS) {
+            return@withContext null
+        }
+        output.toByteArray().takeIf { it.isNotEmpty() }
     }
 
-    private fun describeSignature(result: OpenPgpSignatureResult): String = when (result.result) {
-        OpenPgpSignatureResult.RESULT_NO_SIGNATURE -> "Voce non firmata"
-        OpenPgpSignatureResult.RESULT_VALID_KEY_CONFIRMED -> "Firma valida; chiave confermata dal provider"
-        OpenPgpSignatureResult.RESULT_VALID_KEY_UNCONFIRMED -> "Firma valida; chiave non confermata dal provider"
-        OpenPgpSignatureResult.RESULT_KEY_MISSING -> "Chiave del firmatario non disponibile"
-        OpenPgpSignatureResult.RESULT_INVALID_SIGNATURE -> "Firma non valida"
-        OpenPgpSignatureResult.RESULT_INVALID_KEY_REVOKED -> "Firma non valida: chiave revocata"
-        OpenPgpSignatureResult.RESULT_INVALID_KEY_EXPIRED -> "Firma non valida: chiave scaduta"
-        OpenPgpSignatureResult.RESULT_INVALID_KEY_INSECURE -> "Firma non valida: algoritmo non sicuro"
-        OpenPgpSignatureResult.RESULT_INVALID_NOT_INTENDED_RECIPIENT -> "Firma non valida: destinatario non corrispondente"
-        else -> "Stato firma sconosciuto"
+    private fun Intent.interactionOrFailure(): ProviderResponse<Nothing> {
+        val pendingIntent = parcelable<PendingIntent>(OpenPgpApi.RESULT_INTENT)
+        return if (pendingIntent == null) ProviderResponse.Failure(null) else ProviderResponse.InteractionRequired(pendingIntent)
+    }
+
+    private fun OpenPgpSignatureResult?.toInfo(): SignatureInfo {
+        if (this == null) return SignatureInfo(SignatureStatus.NONE, null)
+        val status = when (result) {
+            OpenPgpSignatureResult.RESULT_NO_SIGNATURE -> SignatureStatus.NONE
+            OpenPgpSignatureResult.RESULT_VALID_KEY_CONFIRMED -> SignatureStatus.VALID_CONFIRMED
+            OpenPgpSignatureResult.RESULT_VALID_KEY_UNCONFIRMED -> SignatureStatus.VALID_UNCONFIRMED
+            OpenPgpSignatureResult.RESULT_KEY_MISSING -> SignatureStatus.KEY_MISSING
+            OpenPgpSignatureResult.RESULT_INVALID_SIGNATURE -> SignatureStatus.INVALID
+            OpenPgpSignatureResult.RESULT_INVALID_KEY_REVOKED -> SignatureStatus.KEY_REVOKED
+            OpenPgpSignatureResult.RESULT_INVALID_KEY_EXPIRED -> SignatureStatus.KEY_EXPIRED
+            OpenPgpSignatureResult.RESULT_INVALID_KEY_INSECURE -> SignatureStatus.INSECURE
+            OpenPgpSignatureResult.RESULT_INVALID_NOT_INTENDED_RECIPIENT -> SignatureStatus.NOT_INTENDED_RECIPIENT
+            else -> SignatureStatus.UNKNOWN
+        }
+        val id = keyId.takeIf { status != SignatureStatus.NONE && it != 0L }
+        return SignatureInfo(status, id)
     }
 
     @Suppress("DEPRECATION")

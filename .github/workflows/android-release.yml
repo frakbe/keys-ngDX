@@ -64,5 +64,5 @@ jobs:
           gh release create "$RELEASE_TAG" app/build/outputs/apk/release/app-release.apk \
             --target "$GITHUB_SHA" \
             --title "$RELEASE_TAG" \
-            --notes "Prima beta di Keys NG DX per Android." \
+            --notes "Beta di Keys NG DX per Android ($RELEASE_TAG)." \
             --prerelease

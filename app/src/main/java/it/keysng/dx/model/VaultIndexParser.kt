@@ -5,19 +5,29 @@ import org.json.JSONObject
 import java.util.UUID
 
 object VaultIndexParser {
-    fun parseCatalog(json: String): VaultCatalog {
+    private val SHA256_HEX = Regex("[0-9a-fA-F]{64}")
+
+    fun parseCatalog(json: String): VaultCatalog = parsingSafely("Catalogo") { parseCatalogUnsafe(json) }
+
+    fun parseFolders(json: String): VaultFolderStore = parsingSafely("Elenco cartelle") {
         val root = JSONObject(json)
-        require(root.optInt("schema", -1) == 1) { "Schema catalogo non supportato" }
+        formatCheck(root.optInt("schema", -1) == 1) { "Schema cartelle non supportato" }
+        VaultFolderStore(root.optJSONArray("folders").folders()).also {
+            validateFolderTree(it.folders)
+        }
+    }
+
+    private fun parseCatalogUnsafe(json: String): VaultCatalog {
+        val root = JSONObject(json)
+        formatCheck(root.optInt("schema", -1) == 1) { "Schema catalogo non supportato" }
         val items = root.optJSONArray("items").objects().map { item ->
             val id = item.getString("id").also { UUID.fromString(it) }
             val title = item.getString("title").trim()
-            require(title.isNotEmpty()) { "Il catalogo contiene una voce senza titolo" }
+            formatCheck(title.isNotEmpty()) { "Il catalogo contiene una voce senza titolo" }
             val revision = item.getInt("revision")
-            require(revision > 0) { "Revisione non valida nel catalogo" }
+            formatCheck(revision > 0) { "Revisione non valida nel catalogo" }
             val hash = item.optionalString("ciphertext_sha256")
-            require(hash == null || hash.matches(Regex("[0-9a-fA-F]{64}"))) {
-                "Hash ciphertext non valido nel catalogo"
-            }
+            formatCheck(hash == null || hash.matches(SHA256_HEX)) { "Hash ciphertext non valido nel catalogo" }
             CatalogItem(
                 id = id,
                 title = title,
@@ -31,36 +41,28 @@ object VaultIndexParser {
                 folderId = item.optionalString("folder_id")?.also { UUID.fromString(it) },
             )
         }
-        require(items.map(CatalogItem::id).distinct().size == items.size) {
+        formatCheck(items.map(CatalogItem::id).distinct().size == items.size) {
             "Il catalogo contiene UUID duplicati"
         }
         return VaultCatalog(items, root.optJSONArray("folders").folders())
     }
 
-    fun parseFolders(json: String): VaultFolderStore {
-        val root = JSONObject(json)
-        require(root.optInt("schema", -1) == 1) { "Schema cartelle non supportato" }
-        return VaultFolderStore(root.optJSONArray("folders").folders()).also {
-            validateFolderTree(it.folders)
-        }
-    }
-
     fun validateFolderTree(folders: List<VaultFolder>) {
-        require(folders.map(VaultFolder::id).distinct().size == folders.size) {
+        formatCheck(folders.map(VaultFolder::id).distinct().size == folders.size) {
             "L'elenco cartelle contiene UUID duplicati"
         }
         val byId = folders.associateBy(VaultFolder::id)
         folders.forEach { folder ->
-            require(folder.name.isNotBlank()) { "Il nome di una cartella è vuoto" }
-            require(folder.parentId == null || byId.containsKey(folder.parentId)) {
-                "La cartella '${folder.name}' ha un genitore inesistente"
+            formatCheck(folder.name.isNotBlank()) { "Il nome di una cartella è vuoto" }
+            formatCheck(folder.parentId == null || byId.containsKey(folder.parentId)) {
+                "Una cartella ha un genitore inesistente"
             }
         }
         folders.forEach { start ->
             val seen = mutableSetOf<String>()
             var current: VaultFolder? = start
             while (current != null) {
-                require(seen.add(current.id)) { "La struttura delle cartelle contiene un ciclo" }
+                formatCheck(seen.add(current.id)) { "La struttura delle cartelle contiene un ciclo" }
                 current = current.parentId?.let(byId::get)
             }
         }

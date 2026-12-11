@@ -1,6 +1,7 @@
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
+    id("org.jetbrains.kotlin.plugin.compose")
 }
 
 val releaseKeystorePath = providers.environmentVariable("ANDROID_KEYSTORE_PATH").orNull
@@ -34,8 +35,8 @@ android {
         applicationId = "it.keysng.dx"
         minSdk = 26
         targetSdk = 35
-        versionCode = 5
-        versionName = "0.2.0-beta.4"
+        versionCode = 6
+        versionName = "0.3.0-beta.1"
     }
 
     if (releaseSigningAvailable) {
@@ -56,6 +57,10 @@ android {
         }
     }
 
+    buildFeatures {
+        compose = true
+    }
+
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
@@ -64,9 +69,48 @@ android {
     kotlinOptions {
         jvmTarget = "17"
     }
+
+    packaging {
+        resources {
+            // Bouncy Castle ships the same OSGi manifest in bcprov and bcpg.
+            excludes += setOf(
+                "META-INF/versions/9/OSGI-INF/MANIFEST.MF",
+                "/META-INF/{AL2.0,LGPL2.1}",
+            )
+        }
+    }
 }
 
 dependencies {
+    val composeBom = platform("androidx.compose:compose-bom:2025.02.00")
+    implementation(composeBom)
+    implementation("androidx.core:core-ktx:1.15.0")
+    implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.9.0")
     implementation("androidx.activity:activity-ktx:1.10.1")
+    implementation("androidx.activity:activity-compose:1.10.1")
+    implementation("androidx.lifecycle:lifecycle-viewmodel-compose:2.8.7")
+    implementation("androidx.lifecycle:lifecycle-runtime-compose:2.8.7")
+    implementation("androidx.compose.ui:ui")
+    implementation("androidx.compose.foundation:foundation")
+    implementation("androidx.compose.material3:material3")
+    implementation("androidx.compose.material:material-icons-core")
+
     implementation("com.github.open-keychain.open-keychain:openpgp-api:v5.7.1")
+    // Used only to parse public keys returned by the provider (fingerprints and key IDs).
+    implementation("org.bouncycastle:bcpg-jdk18on:1.80")
+    // bcpg needs bcutil at runtime (e.g. PGPUtil -> CryptlibObjectIdentifiers) but does not pull it in.
+    implementation("org.bouncycastle:bcutil-jdk18on:1.80")
+    implementation("org.bouncycastle:bcprov-jdk18on:1.80")
+
+    testImplementation("junit:junit:4.13.2")
+    // Real org.json implementation for JVM unit tests (android.jar only has stubs).
+    testImplementation("org.json:json:20240303")
+}
+
+tasks.withType<Test>().configureEach {
+    testLogging {
+        events("failed")
+        exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL
+        showStackTraces = true
+    }
 }
