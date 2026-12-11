@@ -4,6 +4,9 @@ import android.content.ContentResolver
 import android.net.Uri
 import android.provider.DocumentsContract
 
+/** File-access problem; the message is written by the app and safe to show. */
+class VaultAccessException(message: String) : IllegalStateException(message)
+
 data class VaultDocument(
     val name: String,
     val uri: Uri,
@@ -52,24 +55,36 @@ class VaultDocumentTree(
                     isDirectory = mimeType == DocumentsContract.Document.MIME_TYPE_DIR,
                 )
             }
-        } ?: error("Android non riesce a leggere questa cartella")
+        } ?: throw VaultAccessException("Android non riesce a leggere questa cartella")
         return result
     }
 
     fun requiredFile(parentDocumentId: String, name: String): VaultDocument =
         listChildren(parentDocumentId).singleOrNull { it.name == name && !it.isDirectory }
-            ?: error("Nel vault manca il file '$name'")
+            ?: throw VaultAccessException("Nel vault manca il file '$name'")
 
     fun optionalFile(parentDocumentId: String, name: String): VaultDocument? =
         listChildren(parentDocumentId).singleOrNull { it.name == name && !it.isDirectory }
 
     fun requiredDirectory(parentDocumentId: String, name: String): VaultDocument =
         listChildren(parentDocumentId).singleOrNull { it.name == name && it.isDirectory }
-            ?: error("Nel vault manca la cartella '$name'")
+            ?: throw VaultAccessException("Nel vault manca la cartella '$name'")
 
-    fun readBytes(document: VaultDocument): ByteArray =
-        contentResolver.openInputStream(document.uri)?.use { input -> input.readBytes() }
-            ?: error("Impossibile aprire '${document.name}'")
+    fun readBytes(document: VaultDocument): ByteArray = readBytes(document.uri, document.name)
+
+    /** Reads a whole vault file, refusing anything larger than [MAX_FILE_BYTES]. */
+    fun readBytes(uri: Uri, displayName: String): ByteArray =
+        contentResolver.openInputStream(uri)?.use { input ->
+            val buffer = java.io.ByteArrayOutputStream()
+            val chunk = ByteArray(8_192)
+            while (true) {
+                val read = input.read(chunk)
+                if (read < 0) break
+                if (buffer.size() + read > MAX_FILE_BYTES) throw VaultAccessException("Il file '$displayName' è troppo grande")
+                buffer.write(chunk, 0, read)
+            }
+            buffer.toByteArray()
+        } ?: throw VaultAccessException("Impossibile aprire '$displayName'")
 
     fun findRecordUris(recordsDocumentId: String): Map<String, Uri> =
         listChildren(recordsDocumentId)
@@ -82,4 +97,8 @@ class VaultDocumentTree(
                 }
             }
             .toMap()
+
+    companion object {
+        const val MAX_FILE_BYTES = 32 * 1024 * 1024
+    }
 }

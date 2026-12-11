@@ -1,0 +1,120 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Keys NG DX</string>
+    <string name="home_subtitle">Consulta i tuoi vault Keys NG in sola lettura. Le chiavi restano in PGPony.</string>
+    <string name="home_recent_title">Vault recenti</string>
+    <string name="home_recent_empty">Nessun vault recente. Tocca «Apri vault» e scegli la cartella che contiene catalog.gpg e records/.</string>
+    <string name="home_recent_hint">Tocca per aprire</string>
+    <string name="provider_connecting">Connessione a PGPony…</string>
+    <string name="provider_ready">PGPony connesso</string>
+    <string name="provider_ready_body">La decifratura avviene in PGPony: Keys NG DX non vede chiavi né passphrase.</string>
+    <string name="provider_unavailable">PGPony non disponibile</string>
+    <string name="provider_unavailable_body">Verifica che PGPony sia installato e inizializzato, poi riprova. Alla prima richiesta PGPony chiede di autorizzare Keys NG DX.</string>
+    <string name="action_open_vault">Apri vault</string>
+    <string name="action_retry">Riprova</string>
+    <string name="action_open_pgpony">Apri PGPony</string>
+    <string name="action_more">Altre opzioni</string>
+    <string name="action_forget_recent">Rimuovi dai recenti</string>
+    <string name="action_close_vault">Chiudi vault</string>
+    <string name="action_lock">Blocca</string>
+    <string name="action_refresh">Aggiorna</string>
+    <string name="action_expand_all">Espandi tutte le cartelle</string>
+    <string name="action_collapse_all">Comprimi tutte le cartelle</string>
+    <string name="action_clear">Cancella</string>
+    <string name="action_copy">Copia</string>
+    <string name="action_show">Mostra</string>
+    <string name="action_hide">Nascondi</string>
+    <string name="action_open">Apri nel browser</string>
+    <string name="action_back">Indietro</string>
+    <string name="action_cancel">Annulla</string>
+    <string name="action_close">Chiudi</string>
+    <string name="search_hint">Cerca per titolo, utente, host, tag…</string>
+    <string name="search_empty">Nessuna voce corrisponde alla ricerca.</string>
+    <string name="vault_empty">Il vault non contiene voci.</string>
+    <string name="vault_loose_entries">Senza cartella</string>
+    <string name="trust_verified_title">Firme verificate</string>
+    <string name="trust_verified_body">Catalogo, cartelle e voci sono accettati solo se firmati da una chiave attendibile del vault.</string>
+    <string name="trust_unsigned_title">Il vault non richiede firme</string>
+    <string name="trust_unsigned_body">L\'origine delle voci non è verificata: chi può modificare la cartella sincronizzata può alterarle.</string>
+    <string name="trust_details_title">Sicurezza del vault</string>
+    <string name="trust_details_required">Questo vault richiede che ogni oggetto sia firmato da una chiave elencata in trusted_signers. Gli oggetti non firmati o firmati da altre chiavi vengono rifiutati.</string>
+    <string name="trust_details_not_required">Questo vault non richiede firme (require_signature = false). Keys NG DX accetta solo file cifrati, ma non può verificarne l\'autore.</string>
+    <string name="trust_details_signers">Firmatari verificati in questa sessione</string>
+    <string name="trust_policy_first_use">Prima apertura su questo dispositivo: la policy del vault è stata registrata e le modifiche future che la indeboliscono verranno segnalate.</string>
+    <string name="trust_policy_pinned">La policy del vault corrisponde a quella registrata su questo dispositivo.</string>
+    <string name="trust_policy_signed_update">La policy del vault è stata aggiornata con una dichiarazione firmata da una chiave già attendibile.</string>
+    <string name="trust_policy_approved">Le modifiche alla policy del vault sono state accettate manualmente su questo dispositivo.</string>
+    <string name="policy_first_use">Prima apertura: policy del vault registrata su questo dispositivo</string>
+    <string name="policy_signed_update">Policy del vault aggiornata da una dichiarazione firmata</string>
+    <string name="policy_rejected">Apertura annullata: le modifiche alla policy del vault non sono state accettate</string>
+    <string name="policy_dialog_title">Policy di sicurezza modificata</string>
+    <string name="policy_dialog_body">La policy del vault «%1$s» è stata indebolita rispetto a quella registrata su questo dispositivo, e la modifica non è autenticata da una dichiarazione firmata:</string>
+    <string name="policy_dialog_advice">Accetta solo se hai fatto tu la modifica o ne conosci il motivo. Nel dubbio annulla e controlla il vault con Keys NG desktop.</string>
+    <string name="policy_dialog_accept">Accetta le modifiche</string>
+    <string name="policy_change_signature_disabled">Verifica delle firme disattivata</string>
+    <string name="policy_change_trusted_added">Nuovo firmatario attendibile: %1$s</string>
+    <string name="policy_change_recipient_added">Nuovo destinatario di cifratura: %1$s</string>
+    <string name="policy_change_signer_changed">Chiave di firma del vault sostituita: %1$s</string>
+    <string name="loading_vault">Apertura del vault…</string>
+    <string name="loading_policy">Verifica della policy del vault…</string>
+    <string name="loading_catalog">Decifratura di catalogo e cartelle…</string>
+    <string name="loading_entry">Decifratura della voce…</string>
+    <string name="loading_hint">PGPony può chiedere di sbloccare la chiave.</string>
+    <string name="locked_auto">Vault bloccato per inattività</string>
+    <string name="copied">%1$s copiato · verrà cancellato dagli appunti tra 30 secondi</string>
+    <string name="object_catalog">Il catalogo</string>
+    <string name="object_folders">L\'elenco cartelle</string>
+    <string name="object_entry">La voce «%1$s»</string>
+    <string name="reject_not_encrypted">%1$s non è un messaggio cifrato: il file potrebbe essere stato sostituito. Apertura bloccata.</string>
+    <string name="reject_unsigned">%1$s non è firmato, ma il vault richiede le firme. Apertura bloccata.</string>
+    <string name="reject_invalid_signature">%1$s ha una firma non valida (%2$s). Apertura bloccata.</string>
+    <string name="reject_signer_missing">%1$s è firmato da una chiave che PGPony non conosce. Importa in PGPony le chiavi pubbliche dei firmatari del vault e riprova.</string>
+    <string name="reject_untrusted_signer">%1$s è firmato da una chiave non attendibile per questo vault (%2$s). Apertura bloccata.</string>
+    <string name="error_provider_generic">PGPony non è riuscito a completare l\'operazione</string>
+    <string name="error_provider_detail">PGPony: %1$s</string>
+    <string name="error_provider_cancelled">Operazione annullata in PGPony. Se compare la richiesta di autorizzazione, scegli Allow e sblocca la chiave.</string>
+    <string name="error_provider_not_connected">PGPony non è connesso</string>
+    <string name="error_pgpony_missing">PGPony non risulta installato</string>
+    <string name="error_missing_file">Nel vault manca %1$s. Scegli la cartella principale del vault.</string>
+    <string name="error_open_vault">Impossibile aprire il vault</string>
+    <string name="error_open_entry">Impossibile aprire la voce</string>
+    <string name="error_record_missing">File cifrato mancante per «%1$s»</string>
+    <string name="error_record_hash">Il file di «%1$s» non corrisponde al catalogo: potrebbe essere stato sostituito</string>
+    <string name="error_record_mismatch">Il contenuto di «%1$s» non corrisponde al catalogo</string>
+    <string name="error_permission">Android ha revocato l\'accesso alla cartella: aprila di nuovo con «Apri vault»</string>
+    <string name="error_url">Si aprono solo indirizzi web completi (http o https)</string>
+    <string name="error_with_detail">%1$s</string>
+    <string name="field_username">Utente</string>
+    <string name="field_password">Password</string>
+    <string name="field_url">URL</string>
+    <string name="field_host">Host</string>
+    <string name="field_notes">Note</string>
+    <string name="section_access">Accesso</string>
+    <string name="section_totp">Codici monouso (TOTP)</string>
+    <string name="section_addresses">Indirizzi</string>
+    <string name="section_custom">Campi personalizzati</string>
+    <string name="section_tags">Tag</string>
+    <string name="signature_trusted">Firma verificata</string>
+    <string name="signature_signer">Firmatario: %1$s</string>
+    <string name="signature_not_required">Firma non richiesta dal vault</string>
+    <string name="signature_status_none">La voce non è firmata.</string>
+    <string name="signature_status_valid_unchecked">La voce è firmata, ma il vault non indica firmatari da verificare.</string>
+    <string name="signature_status_key_missing">La voce è firmata da una chiave che PGPony non conosce.</string>
+    <string name="signature_status_invalid">La firma della voce non è valida.</string>
+    <string name="totp_invalid">Secret o parametri TOTP non validi</string>
+    <string name="about_title">Informazioni</string>
+    <string name="about_body">Keys NG DX %1$s · lettore Android in sola lettura per vault Keys NG.
+
+Le chiavi OpenPGP restano in PGPony. Questo client non modifica il vault, non usa la rete e non esegue azioni SSH, RDP o comandi.
+
+Copyright © 2026 Franco ‘frakbe’ Bersani · GNU GPL v3 o successiva.
+https://www.gnu.org/licenses/gpl-3.0.html</string>
+    <plurals name="entries_count">
+        <item quantity="one">%d voce</item>
+        <item quantity="other">%d voci</item>
+    </plurals>
+    <plurals name="results_count">
+        <item quantity="one">%d risultato</item>
+        <item quantity="other">%d risultati</item>
+    </plurals>
+</resources>

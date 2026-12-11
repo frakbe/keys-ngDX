@@ -26,12 +26,12 @@ jobs:
         with:
           gradle-version: "8.11.1"
 
-      - name: Build debug APK
+      - name: Unit tests and debug APK
         id: build
         shell: bash
         run: |
           set +e
-          gradle --no-daemon :app:assembleDebug > build-output.txt 2>&1
+          gradle --no-daemon :app:testDebugUnitTest :app:assembleDebug > build-output.txt 2>&1
           result=$?
           cat build-output.txt
           if [ "$result" -ne 0 ]; then
@@ -48,7 +48,9 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: android-build-failure-${{ steps.build.outputs.summary }}
-          path: build-output.txt
+          path: |
+            build-output.txt
+            app/build/reports/tests/
           if-no-files-found: ignore
           retention-days: 3
 
