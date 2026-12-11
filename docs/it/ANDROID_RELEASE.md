@@ -2,7 +2,7 @@
 
 Questa guida crea una chiave di firma permanente su Linux, la salva nei segreti del repository GitHub e avvia la workflow che genera l'APK firmato e una prerelease GitHub. La stessa chiave deve essere riutilizzata per ogni aggiornamento: se viene persa o sostituita, Android non consente l'aggiornamento diretto dell'app già installata.
 
-La workflow crea la prerelease quando viene avviata manualmente. Il prossimo tag suggerito è `v0.2.0-beta.4`.
+La workflow crea la prerelease quando viene avviata manualmente. Il prossimo tag suggerito è `v0.3.0-beta.1`.
 
 ## Prima di avviare la workflow
 
@@ -95,7 +95,7 @@ Incolla l'output come valore di `ANDROID_KEYSTORE_BASE64`; per `ANDROID_KEYSTORE
 
 1. Apri **Actions → Android release** nel repository.
 2. Premi **Run workflow**.
-3. Lascia selezionato il branch predefinito e inserisci `v0.2.0-beta.4` in **Tag della release**.
+3. Lascia selezionato il branch predefinito e inserisci `v0.3.0-beta.1` in **Tag della release**.
 4. Avvia la workflow e attendi che tutti i passaggi risultino verdi.
 5. Apri **Releases** e scarica `app-release.apk` dalla prerelease appena creata.
 
@@ -103,7 +103,7 @@ Il repository è attualmente privato: mentre resta privato, la release e il suo 
 
 ## Versioni future
 
-Riutilizza sempre lo stesso file `.p12`, password e alias `keys-ngdx`. Prima di ogni nuova release, incrementa `versionCode` e aggiorna `versionName` in `app/build.gradle.kts`; per la release successiva scegli un nuovo tag Git, ad esempio `v0.2.0-beta.5`. Non rigenerare il keystore per gli aggiornamenti.
+Riutilizza sempre lo stesso file `.p12`, password e alias `keys-ngdx`. Prima di ogni nuova release, incrementa `versionCode` e aggiorna `versionName` in `app/build.gradle.kts`; per la release successiva scegli un nuovo tag Git, ad esempio `v0.3.0-beta.2`. Non rigenerare il keystore per gli aggiornamenti.
 
 ## Risoluzione problemi
 
