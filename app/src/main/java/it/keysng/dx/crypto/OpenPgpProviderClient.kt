@@ -16,6 +16,7 @@ import org.openintents.openpgp.util.OpenPgpApi
 import org.openintents.openpgp.util.OpenPgpServiceConnection
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
+import java.io.InputStream
 import kotlin.coroutines.resume
 
 enum class SignatureStatus {
@@ -163,7 +164,7 @@ class OpenPgpProviderClient(
             .putExtra(OpenPgpApi.EXTRA_REQUEST_ASCII_ARMOR, true)
         val output = ByteArrayOutputStream()
         val result = try {
-            OpenPgpApi(appContext, boundService).executeApi(request, null, output)
+            OpenPgpApi(appContext, boundService).executeApi(request, null as InputStream?, output)
         } catch (_: Exception) {
             return@withContext null
         }
