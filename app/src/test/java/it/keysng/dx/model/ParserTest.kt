@@ -52,6 +52,35 @@ class ParserTest {
     }
 
     @Test
+    fun resolvesWholeFieldUuidChains() {
+        val compact = id.replace("-", "").uppercase()
+        val entry = EntryJsonParser.parse(
+            """{"schema":1,"id":"$id","title":"T","revision":1,"usernames":["{REF:P@I:$id}"],"password":"sample"}""",
+        )
+        kotlinx.coroutines.runBlocking {
+            val value = EntryReferences.resolve("{REF:U@I:$compact}") {
+                assertEquals(id, it)
+                entry
+            }
+            assertEquals("sample", value)
+            val literal = "text {REF:P@I:$id}"
+            assertEquals(literal, EntryReferences.resolve(literal) { error("Unexpected lookup") })
+        }
+    }
+
+    @Test
+    fun rejectsCyclesAndMissingFields() {
+        val entry = EntryJsonParser.parse(
+            """{"schema":1,"id":"$id","title":"T","revision":1,"password":"{REF:P@I:$id}"}""",
+        )
+        for (field in listOf("P", "U")) {
+            assertThrows(VaultFormatException::class.java) {
+                kotlinx.coroutines.runBlocking { EntryReferences.resolve("{REF:$field@I:$id}") { entry } }
+            }
+        }
+    }
+
+    @Test
     fun catalogRequiresSha256() {
         fun parse(extra: String) = VaultIndexParser.parseCatalog(
             """{"schema":1,"items":[{"id":"$id","title":"T","revision":1$extra}]}""",

@@ -85,6 +85,11 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        if (hasFocus) it.keysng.dx.util.SecureClipboard.clearExpired(this)
+    }
+
     override fun onStart() {
         super.onStart()
         viewModel.onAppForeground()
@@ -98,7 +103,7 @@ class MainActivity : ComponentActivity() {
 
     private fun openProviderApp() {
         val launchIntent = packageManager.getLaunchIntentForPackage(OpenPgpProviderClient.PGPONY_PACKAGE)
-        if (launchIntent == null) {
+        if (launchIntent == null || !OpenPgpProviderClient.isTrustedProvider(this)) {
             viewModel.notify(UiMessage(R.string.error_pgpony_missing, isError = true))
         } else {
             startActivity(launchIntent)

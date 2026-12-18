@@ -83,6 +83,7 @@ class OpenEntry(
     val item: CatalogItem,
     val entry: CredentialEntry,
     val signature: SignatureCheck,
+    val resolved: Map<String, String> = emptyMap(),
 )
 
 data class PolicyPrompt(val vaultName: String, val changes: List<PolicyChange>)
@@ -469,26 +470,7 @@ class VaultViewModel(application: Application) : AndroidViewModel(application) {
         _state.update { it.copy(loadingMessage = R.string.loading_entry, entry = null) }
         workJob = viewModelScope.launch {
             try {
-                val uri = vault.recordUris[item.id] ?: throw UserFacingException(R.string.error_record_missing, item.title)
-                val encrypted = withContext(Dispatchers.IO) { vault.tree.readBytes(uri, "${item.id}.gpg") }
-                val expected = item.ciphertextSha256
-                if (expected == null || !sha256Hex(encrypted).equals(expected, ignoreCase = true)) {
-                    throw UserFacingException(R.string.error_record_hash, item.title)
-                }
-                // The very bytes that were hashed are handed to the provider (no second read).
-                val message = decrypt(encrypted)
-                val opened = try {
-                    val check = enforceSignature(vault.config, message, getString(R.string.object_entry, item.title))
-                    val entry = EntryJsonParser.parse(decodeUtf8Strict(message.plaintext))
-                    if (entry.id != item.id || entry.title != item.title ||
-                        entry.revision != item.revision || entry.folderId != item.folderId
-                    ) {
-                        throw UserFacingException(R.string.error_record_mismatch, item.title)
-                    }
-                    OpenEntry(item, entry, check)
-                } finally {
-                    message.wipe()
-                }
+                val opened = readEntry(vault, item)
                 _state.update { it.copy(loadingMessage = null, entry = opened) }
             } catch (cancelled: CancellationException) {
                 throw cancelled
@@ -499,7 +481,58 @@ class VaultViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    fun closeEntry() = _state.update { it.copy(entry = null) }
+    private suspend fun readEntry(vault: OpenVault, item: CatalogItem): OpenEntry {
+        val uri = vault.recordUris[item.id] ?: throw UserFacingException(R.string.error_record_missing, item.title)
+        val encrypted = withContext(Dispatchers.IO) { vault.tree.readBytes(uri, "${item.id}.gpg") }
+        val expected = item.ciphertextSha256
+        if (expected == null || !sha256Hex(encrypted).equals(expected, ignoreCase = true)) {
+            throw UserFacingException(R.string.error_record_hash, item.title)
+        }
+        // The very bytes that were hashed are handed to the provider (no second read).
+        val message = decrypt(encrypted)
+        return try {
+            val check = enforceSignature(vault.config, message, getString(R.string.object_entry, item.title))
+            val entry = EntryJsonParser.parse(decodeUtf8Strict(message.plaintext))
+            if (entry.id != item.id || entry.title != item.title ||
+                entry.revision != item.revision || entry.folderId != item.folderId
+            ) {
+                throw UserFacingException(R.string.error_record_mismatch, item.title)
+            }
+            OpenEntry(item, entry, check)
+        } finally {
+            message.wipe()
+        }
+    }
+
+    fun resolveReference(value: String) {
+        val vault = _state.value.vault ?: return
+        val opened = _state.value.entry ?: return
+        if (_state.value.loadingMessage != null || !vault.config.requireSignature) return
+        _state.update { it.copy(loadingMessage = R.string.loading_entry) }
+        workJob = viewModelScope.launch {
+            try {
+                val resolved = it.keysng.dx.model.EntryReferences.resolve(value) { id ->
+                    val target = vault.catalog.items.singleOrNull { it.id.equals(id, ignoreCase = true) }
+                        ?: throw VaultFormatException("Voce di destinazione assente dal catalogo")
+                    readEntry(vault, target).entry
+                }
+                if (_state.value.entry === opened) {
+                    _state.update { it.copy(entry = OpenEntry(opened.item, opened.entry, opened.signature,
+                        opened.resolved + (value to resolved)), loadingMessage = null) }
+                }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Throwable) {
+                _state.update { it.copy(loadingMessage = null) }
+                emit(error.toUiMessage(R.string.error_open_entry))
+            }
+        }
+    }
+
+    fun closeEntry() {
+        workJob?.cancel()
+        _state.update { it.copy(entry = null, loadingMessage = null) }
+    }
 
     fun notifyCopied(label: String) = emit(UiMessage(R.string.copied, listOf(label)))
 

@@ -130,6 +130,7 @@ fun KeysApp(
                                 SecureClipboard.copy(context, label, value)
                                 viewModel.notifyCopied(label)
                             },
+                            onResolve = viewModel::resolveReference,
                             onOpenUrl = { url ->
                                 if (!openWebUrl(context, url)) {
                                     viewModel.notify(UiMessage(R.string.error_url, isError = true))

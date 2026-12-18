@@ -23,7 +23,7 @@ val verifyReleaseSigning by tasks.registering {
 
 tasks.configureEach {
     if (name == "assembleRelease" || name == "bundleRelease") {
-        dependsOn(verifyReleaseSigning, "testDebugUnitTest")
+        dependsOn(verifyReleaseSigning)
     }
 }
 

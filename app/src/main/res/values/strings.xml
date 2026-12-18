@@ -9,7 +9,7 @@
     <string name="provider_ready">PGPony connesso</string>
     <string name="provider_ready_body">La decifratura avviene in PGPony: Keys NG DX non vede chiavi né passphrase.</string>
     <string name="provider_unavailable">PGPony non disponibile</string>
-    <string name="provider_unavailable_body">Verifica che PGPony sia installato e inizializzato, poi riprova. Alla prima richiesta PGPony chiede di autorizzare Keys NG DX.</string>
+    <string name="provider_unavailable_body">Usa PGPony ufficiale da GitHub, F-Droid o Google Play. Verifica installazione e inizializzazione. Alla prima richiesta PGPony chiede di autorizzare Keys NG DX.</string>
     <string name="action_open_vault">Apri vault</string>
     <string name="action_retry">Riprova</string>
     <string name="action_open_pgpony">Apri PGPony</string>
@@ -61,7 +61,7 @@
     <string name="loading_entry">Decifratura della voce…</string>
     <string name="loading_hint">PGPony può chiedere di sbloccare la chiave.</string>
     <string name="locked_auto">Vault bloccato per inattività</string>
-    <string name="copied">%1$s copiato · verrà cancellato dagli appunti tra 30 secondi</string>
+    <string name="copied">%1$s copiato · pulizia dopo 30 secondi o al rientro</string>
     <string name="object_catalog">Il catalogo</string>
     <string name="object_folders">L\'elenco cartelle</string>
     <string name="object_entry">La voce «%1$s»</string>
@@ -74,7 +74,7 @@
     <string name="error_provider_detail">PGPony: %1$s</string>
     <string name="error_provider_cancelled">Operazione annullata in PGPony. Se compare la richiesta di autorizzazione, scegli Allow e sblocca la chiave.</string>
     <string name="error_provider_not_connected">PGPony non è connesso</string>
-    <string name="error_pgpony_missing">PGPony non risulta installato</string>
+    <string name="error_pgpony_missing">PGPony assente o certificato di firma non riconosciuto</string>
     <string name="error_missing_file">Nel vault manca %1$s. Scegli la cartella principale del vault.</string>
     <string name="error_open_vault">Impossibile aprire il vault</string>
     <string name="error_open_entry">Impossibile aprire la voce</string>
@@ -117,4 +117,5 @@ https://www.gnu.org/licenses/gpl-3.0.html</string>
         <item quantity="one">%d risultato</item>
         <item quantity="other">%d risultati</item>
     </plurals>
+    <string name="resolve_reference">Risolvi riferimento</string>
 </resources>
