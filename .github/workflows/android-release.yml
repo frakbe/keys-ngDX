@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
     inputs:
       release_tag:
-        description: "Tag della release, per esempio v0.2.0-beta.3"
+        description: "Tag della release, per esempio v0.3.1"
         required: true
         type: string
 
@@ -26,6 +26,17 @@ jobs:
 
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
+
+      - name: Check release tag and run unit tests
+        env:
+          RELEASE_TAG: ${{ inputs.release_tag }}
+        run: |
+          version=$(sed -n 's/^ *versionName = "\([^"]*\)"$/\1/p' app/build.gradle.kts)
+          if [[ -z "$version" || "$RELEASE_TAG" != "v$version" ]]; then
+            echo "Expected tag v$version" >&2
+            exit 1
+          fi
+          ./gradlew --no-daemon :app:testDebugUnitTest
 
       - name: Prepare release keystore
         env:
@@ -52,7 +63,7 @@ jobs:
           if-no-files-found: error
           retention-days: 90
 
-      - name: Create GitHub prerelease
+      - name: Create GitHub release
         env:
           GH_TOKEN: ${{ github.token }}
           RELEASE_TAG: ${{ inputs.release_tag }}
@@ -61,8 +72,10 @@ jobs:
             echo "Invalid release tag: use v followed by letters, numbers, dots, underscores, or hyphens." >&2
             exit 1
           fi
+          flags=()
+          if [[ "$RELEASE_TAG" == *-* ]]; then flags+=(--prerelease); fi
           gh release create "$RELEASE_TAG" app/build/outputs/apk/release/app-release.apk \
             --target "$GITHUB_SHA" \
             --title "$RELEASE_TAG" \
-            --notes "Beta di Keys NG DX per Android ($RELEASE_TAG)." \
-            --prerelease
+            --notes "Keys NG DX per Android ($RELEASE_TAG)." \
+            "${flags[@]}"

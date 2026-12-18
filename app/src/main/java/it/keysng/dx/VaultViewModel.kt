@@ -369,7 +369,7 @@ class VaultViewModel(application: Application) : AndroidViewModel(application) {
         statementBytes: ByteArray?,
     ): PolicyOutcome {
         val pinned = pins.get(vaultKey)
-        val statement = if (statementBytes != null && VaultPolicy.statementNeeded(pinned, config)) {
+        val statement = if (statementBytes != null) {
             _state.update { it.copy(loadingMessage = R.string.loading_policy) }
             verifyStatement(statementBytes)
         } else {
@@ -472,7 +472,7 @@ class VaultViewModel(application: Application) : AndroidViewModel(application) {
                 val uri = vault.recordUris[item.id] ?: throw UserFacingException(R.string.error_record_missing, item.title)
                 val encrypted = withContext(Dispatchers.IO) { vault.tree.readBytes(uri, "${item.id}.gpg") }
                 val expected = item.ciphertextSha256
-                if (expected != null && !sha256Hex(encrypted).equals(expected, ignoreCase = true)) {
+                if (expected == null || !sha256Hex(encrypted).equals(expected, ignoreCase = true)) {
                     throw UserFacingException(R.string.error_record_hash, item.title)
                 }
                 // The very bytes that were hashed are handed to the provider (no second read).

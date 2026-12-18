@@ -52,8 +52,20 @@ class ParserTest {
     }
 
     @Test
+    fun catalogRequiresSha256() {
+        fun parse(extra: String) = VaultIndexParser.parseCatalog(
+            """{"schema":1,"items":[{"id":"$id","title":"T","revision":1$extra}]}""",
+        )
+        for (extra in listOf("", ""","ciphertext_sha256":null""", ""","ciphertext_sha256":"oops"""")) {
+            assertThrows(VaultFormatException::class.java) { parse(extra) }
+        }
+        val digest = "a".repeat(64)
+        assertEquals(digest, parse(""","ciphertext_sha256":"$digest"""").items.single().ciphertextSha256)
+    }
+
+    @Test
     fun rejectsDuplicateCatalogIds() {
-        val item = """{"id":"$id","title":"T","revision":1}"""
+        val item = """{"id":"$id","title":"T","revision":1,"ciphertext_sha256":"${"a".repeat(64)}"}"""
         assertThrows(VaultFormatException::class.java) {
             VaultIndexParser.parseCatalog("""{"schema":1,"items":[$item,$item]}""")
         }
