@@ -1,6 +1,7 @@
 package it.keysng.dx.security
 
 import android.content.Context
+import it.keysng.dx.model.VaultFormatException
 
 /**
  * Local policy pins, one per vault tree URI, in app-private storage (not part
@@ -9,17 +10,27 @@ import android.content.Context
 class PolicyPinStore(context: Context) {
     private val preferences = context.applicationContext.getSharedPreferences(FILE, Context.MODE_PRIVATE)
 
-    fun get(vaultUri: String): PolicyPin? =
-        preferences.getString(vaultUri, null)?.let { stored ->
-            runCatching { PolicyPin.fromJson(stored) }.getOrNull()
+    // SharedPreferences can retain a failed commit in memory. Refuse further reads
+    // of that vault until the process reloads its durable state.
+    fun get(vaultUri: String): PolicyPin? {
+        if (vaultUri in failedWrites) throw VaultFormatException("Salvataggio della policy fallito. Riavvia l’app.")
+        return try {
+            preferences.getString(vaultUri, null)?.let { PolicyPin.fromJson(it) }
+        } catch (_: Exception) {
+            throw VaultFormatException("Policy locale illeggibile. Apertura interrotta per proteggere il vault.")
         }
+    }
 
-    /** Writes synchronously: a pin must not be lost if the process dies right after. */
     fun put(vaultUri: String, pin: PolicyPin) {
-        preferences.edit().putString(vaultUri, pin.toJson()).commit()
+        failedWrites.add(vaultUri)
+        if (!preferences.edit().putString(vaultUri, pin.toJson()).commit()) {
+            throw VaultFormatException("Impossibile salvare la policy locale. Verifica lo spazio disponibile e riavvia l’app.")
+        }
+        failedWrites.remove(vaultUri)
     }
 
     private companion object {
+        val failedWrites = mutableSetOf<String>()
         const val FILE = "vault_policy_pins"
     }
 }

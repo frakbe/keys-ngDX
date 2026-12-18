@@ -41,17 +41,21 @@ data class PolicyPin(
 
         fun fromJson(json: String): PolicyPin {
             val data = JSONObject(json)
+            require(data.get("require_signature") is Boolean)
+            require(data.get("signer") is String || data.get("signer") === JSONObject.NULL)
+            require(data.get("revision") is Int && data.getInt("revision") >= 0)
+            require(data.get("vault_json_sha256") is String && data.getString("vault_json_sha256").matches(Regex("[0-9a-fA-F]{64}")))
             fun list(key: String): List<String> {
-                val array = data.optJSONArray(key) ?: return emptyList()
-                return (0 until array.length()).map { Fingerprints.normalize(array.getString(it)) }
+                val array = data.getJSONArray(key)
+                return (0 until array.length()).map { Fingerprints.normalize(array.get(it) as String) }
             }
             return PolicyPin(
-                requireSignature = data.optBoolean("require_signature", true),
+                requireSignature = data.getBoolean("require_signature"),
                 signer = if (data.isNull("signer")) null else Fingerprints.normalize(data.getString("signer")),
                 trustedSigners = list("trusted_signers"),
                 recipients = list("recipients"),
-                revision = data.optInt("revision", 0),
-                vaultJsonSha256 = data.optString("vault_json_sha256", ""),
+                revision = data.getInt("revision"),
+                vaultJsonSha256 = data.getString("vault_json_sha256"),
             )
         }
     }
@@ -102,10 +106,6 @@ object VaultPolicy {
         return changes
     }
 
-    /** Whether the caller should verify `vault.json.sig` before calling [decide]. */
-    fun statementNeeded(pinned: PolicyPin?, current: VaultConfig): Boolean =
-        pinned == null || weakeningChanges(pinned, current).isNotEmpty()
-
     /**
      * Decides how to treat the current policy. [statement] must already be
      * verified (valid signature, signer fingerprint resolved) or null.
@@ -125,20 +125,22 @@ object VaultPolicy {
             return PolicyDecision.FirstUse(PolicyPin.fromConfig(current, vaultJsonSha256, seed?.revision ?: 0))
         }
         val changes = weakeningChanges(pinned, current)
+        val trusted = matchingStatement?.takeIf {
+            Fingerprints.normalize(it.signerFingerprint) in pinned.authorizedSigners
+        }
         if (changes.isEmpty()) {
-            val refreshed = if (!vaultJsonSha256.equals(pinned.vaultJsonSha256, ignoreCase = true)) {
-                PolicyPin.fromConfig(current, vaultJsonSha256, pinned.revision)
+            // A restriction or a fresh signature over identical bytes can supersede an unseen grant.
+            val revision = maxOf(pinned.revision, trusted?.revision ?: 0)
+            val refreshed = if (revision != pinned.revision || !vaultJsonSha256.equals(pinned.vaultJsonSha256, ignoreCase = true)) {
+                PolicyPin.fromConfig(current, vaultJsonSha256, revision)
             } else {
                 null
             }
             return PolicyDecision.Unchanged(refreshed)
         }
-        if (matchingStatement != null &&
-            Fingerprints.normalize(matchingStatement.signerFingerprint) in pinned.authorizedSigners &&
-            matchingStatement.revision > pinned.revision
-        ) {
+        if (trusted != null && trusted.revision > pinned.revision) {
             return PolicyDecision.AcceptedBySignature(
-                PolicyPin.fromConfig(current, vaultJsonSha256, matchingStatement.revision),
+                PolicyPin.fromConfig(current, vaultJsonSha256, trusted.revision),
             )
         }
         return PolicyDecision.NeedsApproval(changes, PolicyPin.fromConfig(current, vaultJsonSha256, pinned.revision))
@@ -147,7 +149,7 @@ object VaultPolicy {
     /** Parses the JSON signed inside `vault.json.sig`; returns (revision, vault_json_sha256). */
     fun parseStatement(json: String): Pair<Int, String> = parsingSafely("vault.json.sig") {
         val data = JSONObject(json)
-        val revision = data.getInt("revision")
+        val revision = data.get("revision") as Int
         val digest = data.getString("vault_json_sha256")
         formatCheck(data.optString("purpose") == STATEMENT_PURPOSE && data.opt("schema") == 1 && revision >= 1) {
             "vault.json.sig non è una dichiarazione di policy valida"

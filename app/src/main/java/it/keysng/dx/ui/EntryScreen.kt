@@ -54,6 +54,7 @@ fun EntryScreen(
     snackbar: SnackbarHostState,
     onBack: () -> Unit,
     onCopy: (label: String, value: String) -> Unit,
+    onResolve: (String) -> Unit,
     onOpenUrl: (String) -> Unit,
 ) {
     val entry = opened.entry
@@ -99,16 +100,10 @@ fun EntryScreen(
                     SectionCard(stringResource(R.string.section_access)) {
                         entry.usernames.forEachIndexed { index, value ->
                             val label = if (entry.usernames.size == 1) usernameLabel else "$usernameLabel ${index + 1}"
-                            FieldRow(label, value, onCopy = { onCopy(label, value) })
+                            AccessField(opened, label, value, false, onResolve, onCopy)
                         }
                         entry.password?.let { password ->
-                            FieldRow(
-                                label = passwordLabel,
-                                value = password,
-                                masked = true,
-                                monospace = true,
-                                onCopy = { onCopy(passwordLabel, password) },
-                            )
+                            AccessField(opened, passwordLabel, password, true, onResolve, onCopy)
                         }
                     }
                 }
@@ -251,6 +246,29 @@ private fun TotpRow(label: String, token: TotpField, onCopy: (String) -> Unit) {
             IconButton(onClick = { onCopy(code) }) {
                 Icon(painterResource(R.drawable.ic_content_copy), contentDescription = stringResource(R.string.action_copy))
             }
+        }
+    }
+}
+
+@Composable
+private fun AccessField(
+    opened: OpenEntry,
+    label: String,
+    raw: String,
+    password: Boolean,
+    onResolve: (String) -> Unit,
+    onCopy: (String, String) -> Unit,
+) {
+    val resolved = opened.resolved[raw]
+    val value = resolved ?: raw
+    // A chain starting in a username can end in a password.
+    FieldRow(label, value, masked = password || resolved != null, monospace = password,
+        onCopy = { onCopy(label, value) })
+    if (resolved == null && opened.signature is SignatureCheck.Trusted &&
+        it.keysng.dx.model.EntryReferences.isReference(raw)
+    ) {
+        androidx.compose.material3.TextButton(onClick = { onResolve(raw) }) {
+            Text(stringResource(R.string.resolve_reference))
         }
     }
 }

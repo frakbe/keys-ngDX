@@ -12,7 +12,7 @@ Lettore Android nativo in Kotlin (Jetpack Compose, Material 3). L'app apre una d
 - **Solo file cifrati**: un file OpenPGP non cifrato (solo firmato o letterale) al posto di catalogo, cartelle o record viene rifiutato.
 - **Policy di firma del vault**, con le stesse regole di Keys NG desktop: se `require_signature` è vero, catalogo, cartelle e ogni voce devono avere una firma valida di una chiave la cui impronta primaria è in `trusted_signers`; altrimenti l'oggetto non viene mostrato. Vedi [Verifica delle firme](#verifica-delle-firme).
 - **Pin locale della policy** (fiducia al primo utilizzo) e verifica di `vault.json.sig`: un indebolimento della policy richiede una dichiarazione firmata più recente da una chiave già attendibile o la conferma esplicita dell'utente. Vedi [Policy del vault](#policy-del-vault).
-- Verifica dell'hash ciphertext presente nel catalogo e confronto di UUID, titolo, revisione e cartella del record con il catalogo. A PGPony vengono passati esattamente i byte verificati.
+- Verifica dell'hash SHA-256 obbligatorio del record cifrato indicato nel catalogo e confronto di UUID, titolo, revisione e cartella del record con il catalogo. A PGPony vengono passati esattamente i byte verificati.
 - Visualizzazione e copia di titolo, username, password, TOTP, URL, host, note, tag e campi personalizzati.
 - Password oscurata all'apertura, con controlli separati per mostrarla e copiarla.
 - Calcolo locale TOTP per SHA-1, SHA-256 e SHA-512, conto alla rovescia, ricalcolo manuale e copia del codice numerico.
@@ -38,7 +38,7 @@ Conseguenze pratiche:
 
 Alla prima apertura di un vault su un dispositivo, la policy (destinatari, firmatario, firmatari attendibili, obbligo di firma, revisione e hash di `vault.json`) viene registrata nella memoria privata dell'app, esclusa dai backup. Alle aperture successive:
 
-- rimozioni e rafforzamenti vengono adottati senza domande;
+- l'app controlla anche le nuove firme sugli stessi byte e le restrizioni. Mantiene sempre la revisione verificata più alta, anche se il dispositivo ha saltato aggiornamenti intermedi. Se la policy locale è illeggibile o il salvataggio fallisce, interrompe l'apertura.
 - un indebolimento (firme disattivate, firmatario attendibile aggiunto, destinatario aggiunto, firmatario sostituito da una chiave non attendibile) è accettato automaticamente solo se `vault.json.sig` è una dichiarazione firmata, non cifrata, da una chiave già autorizzata, relativa ai byte attuali di `vault.json` e con revisione più alta di quella registrata;
 - altrimenti l'app mostra le differenze e chiede conferma esplicita. Annullando, il vault non viene aperto.
 
@@ -46,7 +46,9 @@ Come sul desktop, la fiducia al primo utilizzo e il ripristino coordinato dell'i
 
 ## Limiti
 
-I riferimenti `{REF:...}` fra record restano letterali. La verifica dell'identità del provider (certificato di firma di PGPony) non è ancora implementata: installa PGPony solo da fonti affidabili (F-Droid o lo sviluppatore).
+Nei vault con firma obbligatoria, **Risolvi riferimento** segue i riferimenti UUID `{REF:U@I:…}` e `{REF:P@I:…}` che occupano un intero username o una password. Ogni voce viene verificata prima dell'uso. Il risultato è sempre oscurato. Il limite è di 32 passaggi e i cicli vengono rifiutati. Nei vault senza obbligo di firma i riferimenti restano letterali.
+
+Prima del collegamento e dell'avvio di PGPony, Keys NG DX verifica il certificato APK pubblicato dal [progetto PGPony](https://github.com/norsehorse-dev/PGPonyAndroid) per GitHub e F-Droid oppure Google Play. Una versione rifirmata o una nuova chiave richiede un aggiornamento dell'elenco dei certificati attendibili.
 
 Il JSON decifrato non viene scritto su disco e i segreti non vengono scritti nei log. I messaggi d'errore non riportano mai il contenuto decifrato. L'app usa `FLAG_SECURE` per impedire screenshot e anteprime nello switcher, nasconde la voce aperta e i messaggi quando passa in background e si blocca dopo 5 minuti. I dati restano in memoria mentre il vault è aperto: Kotlin/JVM non permette di cancellare in modo garantito le stringhe.
 
@@ -68,7 +70,7 @@ Keys NG DX prova a collegarsi al servizio OpenPGP di PGPony all'avvio; Android p
 3. Nel selettore Android scegli la directory principale del vault (quella che contiene `vault.json`, `catalog.gpg` e `records/`).
 4. Completa in PGPony il consenso iniziale e gli eventuali passaggi di sblocco. Alla prima apertura la policy del vault viene registrata sul dispositivo.
 5. La barra sotto la ricerca indica se le firme sono verificate (toccala per i dettagli). Espandi le cartelle e seleziona una voce; PGPony può richiedere di nuovo lo sblocco.
-6. Tocca l'icona di copia accanto al campo desiderato. Il valore è segnalato ad Android come sensibile e gli appunti vengono svuotati dopo 30 secondi, anche se nel frattempo sei passato a un'altra app; una nuova copia sostituisce il timer della precedente.
+6. Tocca l'icona di copia accanto al campo desiderato. L'app segnala il valore come sensibile e dopo 30 secondi tenta di eliminarlo solo se riconosce ancora la propria copia. Se Android impedisce il controllo in background, riprova al ritorno in primo piano. Se il processo termina, la cancellazione non è garantita.
 7. Tocca l'URL o l'icona di apertura per aprire un indirizzo web nel browser. Solo schemi `http` e `https` vengono aperti.
 8. Usa **Aggiorna** per rileggere i file e il lucchetto per chiudere il vault. Se Android revoca l'accesso alla directory, selezionala nuovamente.
 

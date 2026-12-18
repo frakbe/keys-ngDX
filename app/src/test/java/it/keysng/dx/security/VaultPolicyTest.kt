@@ -50,6 +50,39 @@ class VaultPolicyTest {
     }
 
     @Test
+    fun skippedGrantCannotReturnAfterResigningIdenticalBytes() {
+        val renewed = VaultPolicy.decide(pin, config(), baseSha, VerifiedStatement(5, baseSha, a))
+        val latest = (renewed as PolicyDecision.Unchanged).pin!!
+        assertEquals(5, latest.revision)
+        val grant = config(trusted = listOf(a, b))
+        assertTrue(VaultPolicy.decide(latest, grant, newSha, VerifiedStatement(4, newSha, a)) is PolicyDecision.NeedsApproval)
+    }
+
+    @Test
+    fun signedRestrictionAdvancesRevisionAndRevokesSigner() {
+        val old = PolicyPin.fromConfig(config(trusted = listOf(a, b)), baseSha, 3)
+        val change = VaultPolicy.decide(old, config(), newSha, VerifiedStatement(5, newSha, a))
+        val latest = (change as PolicyDecision.Unchanged).pin!!
+        assertEquals(5, latest.revision)
+        assertEquals(setOf(a), latest.authorizedSigners)
+        assertNull((VaultPolicy.decide(latest, config(), newSha, VerifiedStatement(6, newSha, b)) as PolicyDecision.Unchanged).pin)
+    }
+
+    @Test
+    fun staleForeignAndMismatchedStatementsCannotMoveCounter() {
+        for (statement in listOf(VerifiedStatement(2, baseSha, a), VerifiedStatement(6, baseSha, b), VerifiedStatement(6, newSha, a))) {
+            assertNull((VaultPolicy.decide(pin, config(), baseSha, statement) as PolicyDecision.Unchanged).pin)
+        }
+    }
+
+    @Test
+    fun incompletePinIsNotFirstUse() {
+        assertThrows(Exception::class.java) { PolicyPin.fromJson("{}") }
+        val broken = org.json.JSONObject(pin.toJson()).apply { remove("revision") }
+        assertThrows(Exception::class.java) { PolicyPin.fromJson(broken.toString()) }
+    }
+
+    @Test
     fun detectsEveryWeakening() {
         val weaker = config(require = false, signer = c, trusted = listOf(a, b), recipients = listOf(a, c))
         val kinds = VaultPolicy.weakeningChanges(pin, weaker).map { it.kind }

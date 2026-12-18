@@ -26,8 +26,8 @@ object VaultIndexParser {
             formatCheck(title.isNotEmpty()) { "Il catalogo contiene una voce senza titolo" }
             val revision = item.getInt("revision")
             formatCheck(revision > 0) { "Revisione non valida nel catalogo" }
-            val hash = item.optionalString("ciphertext_sha256")
-            formatCheck(hash == null || hash.matches(SHA256_HEX)) { "Hash ciphertext non valido nel catalogo" }
+            val hash = item.opt("ciphertext_sha256") as? String
+            formatCheck(hash != null && hash.matches(SHA256_HEX)) { "Hash ciphertext non valido nel catalogo" }
             CatalogItem(
                 id = id,
                 title = title,
@@ -37,7 +37,7 @@ object VaultIndexParser {
                 urlHosts = item.optJSONArray("url_hosts").stringValues(),
                 capabilities = item.optJSONArray("capabilities").stringValues(),
                 revision = revision,
-                ciphertextSha256 = hash,
+                ciphertextSha256 = requireNotNull(hash),
                 folderId = item.optionalString("folder_id")?.also { UUID.fromString(it) },
             )
         }

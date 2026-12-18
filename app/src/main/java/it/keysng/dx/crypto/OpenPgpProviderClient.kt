@@ -78,6 +78,7 @@ class OpenPgpProviderClient(
     /** Binds to the provider service; Android starts it on demand. Returns false on failure. */
     suspend fun connect(): Boolean {
         disconnect()
+        if (providerPackage != PGPONY_PACKAGE || !isTrustedProvider(appContext)) return false
         return suspendCancellableCoroutine { continuation ->
             val newConnection = OpenPgpServiceConnection(
                 appContext,
@@ -203,5 +204,28 @@ class OpenPgpProviderClient(
 
     companion object {
         const val PGPONY_PACKAGE = "com.pgpony.android"
+
+        // Current APK certificates published at https://github.com/norsehorse-dev/PGPonyAndroid
+        private val trustedCertificates = setOf(
+            "446bf9e621222a40c66cd2476e1a97105ccb2a9b16a01a91c1c7eb90765b50dc", // GitHub / F-Droid
+            "f6f6b90ed8366b13f9457a1a19526d20ea618e2ab920ee8d55f9895654153188", // Google Play
+        )
+
+        @Suppress("DEPRECATION")
+        fun isTrustedProvider(context: Context): Boolean = try {
+            val pm = context.packageManager
+            val signatures = if (Build.VERSION.SDK_INT >= 28) {
+                pm.getPackageInfo(PGPONY_PACKAGE, android.content.pm.PackageManager.GET_SIGNING_CERTIFICATES)
+                    .signingInfo?.apkContentsSigners
+            } else {
+                pm.getPackageInfo(PGPONY_PACKAGE, android.content.pm.PackageManager.GET_SIGNATURES).signatures
+            }
+            val cert = signatures?.singleOrNull()
+            cert != null && it.keysng.dx.util.sha256Hex(cert.toByteArray()) in trustedCertificates
+        } catch (_: android.content.pm.PackageManager.NameNotFoundException) {
+            false
+        } catch (_: SecurityException) {
+            false
+        }
     }
 }
